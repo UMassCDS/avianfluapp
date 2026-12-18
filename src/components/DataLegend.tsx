@@ -107,7 +107,7 @@ function DataLegend() {
       <div
         className="DataLegend"
         style={{
-          background: 'rgba(255, 255, 255, 0.6)',
+          background: 'rgba(38, 40, 44, 0.6)',
           borderRadius: 10,
           padding: isMobile() ? '6px' : '6px 10px',
           fontSize: 12,
@@ -118,7 +118,7 @@ function DataLegend() {
           alignItems: 'center',
           justifyContent: 'center',
           textAlign: 'center',
-          color: '#868e96',
+          color: '#adb5bd',
         }}
       >
         <span style={{ fontSize }}>{type.charAt(0).toUpperCase() + type.slice(1)} not yet calculated</span>
@@ -130,7 +130,8 @@ function DataLegend() {
     <div
       className="DataLegend"
       style={{
-        background: 'rgba(255, 255, 255, 0.6)',
+        background: 'rgba(38, 40, 44, 0.6)',
+        color: '#f1f3f5',
         borderRadius: 10,
         padding: isMobile() ? '6px' : '6px 10px',
         fontSize: 12,

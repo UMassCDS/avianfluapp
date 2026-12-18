@@ -211,7 +211,7 @@ function About() {
       </p>
       <h3 className="text-lg font-semibold text-blue-500 mt-4 mb-1">Outbreaks</h3>
       <p>
-        Three different types of detections of High Pathogenic Avian Influenza (HPAI) can be displayed as circles on the map above the image data. They can be toggled on and off independently allowing users to view multiple outbreaks at a time. For each type there are two different layers: “Recent” includes outbreaks for the current calendar year, “Historic” includes outbreaks from preceding years.
+        Three different types of detections of High Pathogenic Avian Influenza (HPAI) can be displayed as circles on the map above the image data. They can be toggled on and off independently allowing users to view multiple outbreaks at a time. For each type there are two different layers: “Recent” includes outbreaks from the past 12 months, “Historic” includes older outbreaks.
       </p>
       <ul className="list-disc ml-6">
         <li><strong>Poultry:</strong> These markers indicate counties with HPAI <a href='https://www.aphis.usda.gov/livestock-poultry-disease/avian/avian-influenza/hpai-detections/commercial-backyard-flocks'>outbreaks at poultry farms and backyard flocks.</a> The data exists only at the county level and each point is shown randomly offset slightly from the county center. The exact location is NOT accurate.</li>

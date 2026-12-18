@@ -29,7 +29,7 @@ function FeedbackForm() {
       setButtonDisable(true);
       const data = { email_addr: email, message: text };
       emailjs
-        .send('service_umass2025', 'template_x0c9ck6', data, 'zhDN63ABiSy7PF_7o')
+        .send('BirdFluMap', 'birdflumap_feedback5923', data, '4LX7ziSMUHUL6mh-y')
         .then(() => {
           notifications.show({
             title: 'Feedback Sent',
@@ -72,7 +72,7 @@ function FeedbackForm() {
   return (
     <section className="mb-8">
       <h2 className="text-xl font-semibold text-blue-500 mb-3">Feedback</h2>
-      {Plans}
+      {/* {Plans} */}
       <form
         onSubmit={e => {
           e.preventDefault();
