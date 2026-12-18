@@ -1,53 +1,73 @@
 import { useEffect, useState } from 'react';
-import { Marker, Popup } from 'react-leaflet';
+import { WEEKS_PER_YEAR } from '../utils/utils';
+import { Marker, Tooltip } from 'react-leaflet';
 import L from 'leaflet';
 import { useSelector } from 'react-redux';
 import { RootState } from '../store/store';
 import { fetchOutbreaks, OutbreakType } from '../store/slices/outbreaksSlice';
 import { AppDispatch } from '../store/store'
-import poultryLast3Weeks from '../assets/poultry_last_3_weeks.svg';
-import poultryOver3Weeks from '../assets/poultry_over_3_weeks.svg';
-import poultryAfterSelected from '../assets/poultry_after_selected.svg';
-import bovineLast3Weeks from '../assets/bovine_last_3_weeks.svg';
-import bovineOver3Weeks from '../assets/bovine_over_3_weeks.svg';
-import bovineAfterSelected from '../assets/bovine_after_selected.svg';
-import wildBirdLast3Weeks from '../assets/wild_bird_last_3_weeks.svg';
-import wildBirdOver3Weeks from '../assets/wild_bird_over_3_weeks.svg';
-import wildBirdAfterSelected from '../assets/wild_bird_after_selected.svg';
 
 type GeoLocation = [number, number];
 
-type OutbreakAge = 'last_3_weeks' | 'over_3_weeks' | 'after_selected';
+// Weeks before the selected week (0 = selected week) or 'after_selected'
+type OutbreakAge = number | 'after_selected';
 
 type outMarker = {
   geoLoc: GeoLocation;
-  year: number;
-  yearsAgo: number;
+  confirmedDay: number; // days since epoch
+  isFromLastYear: boolean;
+  isRecent: boolean;
   week: number;
   label: string;
   age?: OutbreakAge;
 };
 
-const NUM_OUTBREAK_WEEKS = 3;
+const FADE_WEEKS = 15; // color fades from deep to pale over this many weeks
 const OUTBREAK_ICON_SIZE = 9;
 
-const OUTBREAK_ICONS: Record<OutbreakType, Record<OutbreakAge, string>> = {
-  poultry: {
-    last_3_weeks: poultryLast3Weeks,
-    over_3_weeks: poultryOver3Weeks,
-    after_selected: poultryAfterSelected,
-  },
-  bovine: {
-    last_3_weeks: bovineLast3Weeks,
-    over_3_weeks: bovineOver3Weeks,
-    after_selected: bovineAfterSelected,
-  },
-  wild_birds: {
-    last_3_weeks: wildBirdLast3Weeks,
-    over_3_weeks: wildBirdOver3Weeks,
-    after_selected: wildBirdAfterSelected,
-  },
+// Makes confirmation date linked to ordering, so newer is on top.
+const Z_OFFSET_PER_DAY = 10000;
+
+// Scale
+const DEEP_COLOR = '#007a68'; 
+const PALE_COLOR = '#4fae9c';  
+const DEEP_OPACITY = 0.95;
+const PALE_OPACITY = 0.5;
+const HOLLOW_STROKE_OPACITY = 0.65;
+
+// Marker shapes
+const SHAPES: Record<OutbreakType, (attrs: string) => string> = {
+  poultry: attrs => `<circle cx="5" cy="5" r="4.5" ${attrs}/>`,
+  bovine: attrs => `<polygon points="5,0.7 10,9.3 0,9.3" ${attrs}/>`,
+  wild_birds: attrs => `<polygon points="5,0 10,5 5,10 0,5" ${attrs}/>`,
 };
+
+const hexToRgb = (hex: string) => [16, 8, 0].map(shift => (parseInt(hex.slice(1), 16) >> shift) & 255);
+
+// Fill color and opacity for an outbreak based on distance from selected week
+function ageFill(weeksBefore: number): { color: string; opacity: number } {
+  const t = Math.min(1, Math.max(0, weeksBefore / FADE_WEEKS));
+  const pale = hexToRgb(PALE_COLOR);
+  const [r, g, b] = hexToRgb(DEEP_COLOR).map((deep, i) => Math.round(deep + (pale[i] - deep) * t));
+  return { color: `rgb(${r},${g},${b})`, opacity: DEEP_OPACITY + (PALE_OPACITY - DEEP_OPACITY) * t };
+}
+
+// Legend bar gradient
+const FADE_GRADIENT_CSS = `linear-gradient(to bottom, ${Array.from({ length: FADE_WEEKS + 1 }, (_, w) => {
+  const { color, opacity } = ageFill(w);
+  return color.replace('rgb(', 'rgba(').replace(')', `,${opacity.toFixed(2)})`);
+}).join(', ')})`;
+
+// Data-URL SVG for a marker
+function outbreakIconUrl(type: OutbreakType, age: OutbreakAge): string {
+  const svg = age === 'after_selected'
+    // padded viewBox so the outline isn't clipped
+    ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 12 12">${SHAPES[type](
+        `fill="none" stroke="${DEEP_COLOR}" stroke-opacity="${HOLLOW_STROKE_OPACITY}" stroke-width="1.2" stroke-linejoin="round"`)}</svg>`
+    : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">${SHAPES[type](
+        `fill="${ageFill(age).color}" fill-opacity="${ageFill(age).opacity.toFixed(2)}"`)}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
 
 const MAX_OUTBREAK_ICON_SIZE = 18;
 const PX_PER_ICON_PX = 160; // 1440px wide -> 9px icon, 1920px -> 12px, 2560px -> 16px
@@ -74,40 +94,33 @@ export function outbreakIcon(type: OutbreakType, age: OutbreakAge, size = OUTBRE
   const style = `width: ${size}px; height: ${size}px; object-fit: contain; display: block;`;
 
   return L.divIcon({
-    html: `<img src="${OUTBREAK_ICONS[type][age]}" style="${style}" alt="" />`,
+    html: `<img src="${outbreakIconUrl(type, age)}" style="${style}" alt="" />`,
     iconSize: [size, size],
     className: ''
   });
 }
 
-function selectedOutbreaks(markers: outMarker[], week: number, type: 'recent' | 'historic'): outMarker[] {
-  const cutoffWeek = week - NUM_OUTBREAK_WEEKS;
-  return markers
-    .filter(marker => {
-      if (type === 'recent') return marker.yearsAgo === 0;
-      if (type === 'historic') return marker.yearsAgo > 0;
-      return false;
-    })
-    .map(marker => {
-      let age: OutbreakAge = 'over_3_weeks'; // default for Historic
+/*
+ * Timeline only covers the current year, but outbreaks are rolling.
+ * Need to compare the selected week, express the marker's week
+ * */
+function weekOnCurrentTimeline(marker: outMarker): number {
+  return marker.isFromLastYear ? marker.week - WEEKS_PER_YEAR : marker.week;
+}
 
-      if (marker.yearsAgo === 0) {
-        // Marker is from current year and within NUM_OUTBREAK_WEEKS weeks before the selected week
-        if (marker.week >= cutoffWeek && marker.week <= week) {
-          age = 'last_3_weeks';
-        // Marker is from current year but more than NUM_OUTBREAK_WEEKS weeks before the selected week
-        } else if (marker.week < cutoffWeek) {
-          age = 'over_3_weeks';
-        // Marker is from current year but after the selected week
-        } else {
-          age = 'after_selected';
-        }
+function selectedOutbreaks(markers: outMarker[], week: number, type: 'recent' | 'historic'): outMarker[] {
+  return markers
+    .filter(marker => (type === 'recent' ? marker.isRecent : !marker.isRecent))
+    .sort((a, b) => a.confirmedDay - b.confirmedDay) // oldest first, so newest is drawn last (on top)
+    .map(marker => {
+      let age: OutbreakAge = FADE_WEEKS; // Historic: always the palest color
+
+      if (marker.isRecent) {
+        const markerWeek = weekOnCurrentTimeline(marker);
+        age = markerWeek > week ? 'after_selected' : Math.min(FADE_WEEKS, week - markerWeek);
       }
 
-      return {
-        ...marker,
-        age
-      };
+      return { ...marker, age };
     });
 }
 
@@ -137,9 +150,10 @@ export function OutbreakMarkersForType(props: { outbreakType: OutbreakType, week
         <Marker icon={outbreakIcon(outbreakType, marker.age!, iconSize)}
           position={marker.geoLoc}
           key={i}
+          zIndexOffset={marker.confirmedDay * Z_OFFSET_PER_DAY}
           pane={markerType === "recent" ? "recentPane" : "historicPane"}
         >
-          <Popup> {marker.label} </Popup>
+          <Tooltip> {marker.label} </Tooltip>
         </Marker>
       ))}
     </>
@@ -203,12 +217,12 @@ export function OutbreakLegend() {
     wild_birds: "Wild birds"
   };
 
-  function LegendIcon({ type, age, size = iconSize }: { type: OutbreakType; age: OutbreakAge; size?: number }) {
+  function LegendIcon({ type, age, size = iconSize, marginRight = 8 }: { type: OutbreakType; age: OutbreakAge; size?: number; marginRight?: number }) {
     return (
       <img
-        src={OUTBREAK_ICONS[type][age]}
+        src={outbreakIconUrl(type, age)}
         alt=""
-        style={{ width: size, height: size, objectFit: 'contain', marginRight: 8 }}
+        style={{ width: size, height: size, objectFit: 'contain', marginRight }}
       />
     );
   }
@@ -217,7 +231,8 @@ export function OutbreakLegend() {
     <div
       className="OutbreakLegend"
       style={{
-        background: 'rgba(255, 255, 255, 0.6)',
+        background: 'rgba(38, 40, 44, 0.6)',
+        color: '#f1f3f5',
         borderRadius: 10,
         padding: '6px 10px',
         fontSize: 12,
@@ -237,11 +252,16 @@ export function OutbreakLegend() {
             </div>
             {showRecentOutbreaks[type] && (
               <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <LegendIcon type={type} age="last_3_weeks" /> <span>Last 3 weeks</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <LegendIcon type={type} age="over_3_weeks" /> <span>&gt;3 weeks before</span>
+                <div style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+                    <LegendIcon type={type} age={0} marginRight={0} />
+                    <div style={{ width: 4, flex: 1, minHeight: 28, borderRadius: 2, background: FADE_GRADIENT_CSS }} />
+                    <LegendIcon type={type} age={FADE_WEEKS} marginRight={0} />
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                    <span>Selected week</span>
+                    <span>{FADE_WEEKS}+ weeks before</span>
+                  </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <LegendIcon type={type} age="after_selected" /> <span>After selected week</span>
@@ -250,7 +270,7 @@ export function OutbreakLegend() {
             )}
             {showHistoricOutbreaks[type] && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <LegendIcon type={type} age="over_3_weeks" /> <span>Historic (past years)</span>
+                <LegendIcon type={type} age={FADE_WEEKS} /> <span>Historic (older than 12 months)</span>
               </div>
             )}
           </div>

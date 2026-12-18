@@ -22,7 +22,8 @@ export default function FlowSummary({ location, startWeek, hidden = false }: { l
       aria-hidden={hidden}
       style={{
         visibility: hidden ? 'hidden' : 'visible',
-        background: 'rgba(255, 255, 255, 0.6)',
+        background: 'rgba(38, 40, 44, 0.6)',
+        color: '#f1f3f5',
         borderRadius: 10,
         padding: '6px 10px',
         fontSize: 12,

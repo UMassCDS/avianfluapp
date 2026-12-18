@@ -14,18 +14,26 @@ interface OutbreaksState {
 const BASE_URL = 'https://avianinfluenza.s3.us-east-2.amazonaws.com';
 
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
 function processOutbreakMarkers( rawData: any[], outbreakType: OutbreakType) {
-  const thisYear = new Date().getFullYear();
+  const now = new Date();
+  const thisYear = now.getFullYear();
+  const rollingCutoff = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
   return rawData.map(outbreak => {
     const [yearStr, monthStr, dayStr] = outbreak.Confirmed.split('-');
     const year = Number(yearStr);
     const month = Number(monthStr);
     const day = Number(dayStr);
 
+    const confirmed = new Date(year, month - 1, day);
+
     return {
-      year,
-      yearsAgo: thisYear - year,
-      week: monthDayToWeek(month, day),
+      confirmedDay: Math.floor(confirmed.getTime() / MS_PER_DAY), // for stacking newer outbreaks on top
+      isFromLastYear: year < thisYear,
+      // Recent = within the rolling past year (not just the current calendar year)
+      isRecent: confirmed > rollingCutoff,
+      week: monthDayToWeek(month, day), // week of its own year (0-52)
       geoLoc: [outbreak.GeoLoc[0], outbreak.GeoLoc[1]],
       label: `${outbreak.Confirmed}: ${outbreak.Production}${outbreak.NumInfected ? ` (${outbreak.NumInfected})` : ''}`,
     };

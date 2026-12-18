@@ -230,11 +230,8 @@ const HomePage = () => {
   // Here is where you list the components and elements that you want rendered. 
   return (
     <div className="Home">
-      {/* Top center overlay panel */}
-      <div  className={
-          `fixed top-4 left-1/2 -translate-x-1/2 z-10 w-[90vw] max-w-lg ${mobile ? 'scale-75' : ''}`
-        }
-      >
+      {/* Header bar fixed to the top */}
+      <div className="fixed top-0 left-0 z-10 w-full">
         <MapOverlayPanel>
         </MapOverlayPanel>
       </div>
@@ -244,7 +241,7 @@ const HomePage = () => {
       </div>
       <div
         className={
-          `fixed top-4 right-4 z-50 flex flex-col gap-3 items-end
+          `fixed top-16 right-4 z-50 flex flex-col gap-3 items-end
           ${mobile ? 'right-1 scale-75 max-w-[60px]' : ''}`
         }
       >
